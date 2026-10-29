@@ -45,7 +45,7 @@ export function metrics(d: Data, p?: Period) {
     .filter((m) => m.status === 'Concluída' && inPeriod(m.date, p))
     .reduce((s, m) => s + m.cost, 0);
   const tolls = completed.reduce((s, t) => s + t.tolls, 0);
-  const cost = fuelCost + maintenanceCost + tolls;
+  const cost = fuelCost + maintenanceCost;
   const eligible = trips.filter(
     (t) => !['Planejada', 'Cancelada'].includes(t.status),
   );
@@ -57,6 +57,7 @@ export function metrics(d: Data, p?: Period) {
     fuelCost,
     maintenanceCost,
     tolls,
+    estimatedTolls: tolls,
     cost,
     costKm: costPerKm(cost, km),
     costTrip: completed.length ? cost / completed.length : 0,
@@ -228,7 +229,6 @@ export function chartData(d: Data, p?: Period) {
     if (t.status === 'Concluída') {
       row(t.arrival).completed++;
       row(t.arrival).tolls += t.tolls;
-      row(t.arrival).total += t.tolls;
     }
   }
   return [...days.values()].sort((a, b) => a.name.localeCompare(b.name));

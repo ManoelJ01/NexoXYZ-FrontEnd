@@ -20,12 +20,18 @@ declare module 'leaflet' {
   export interface TileLayerOptions { attribution?: string; noWrap?: boolean; }
   export interface LayerOptions { pane?: string; }
   export interface InteractiveLayerOptions { }
-  export interface PathOptions { color?: string; weight?: number; fillColor?: string; fillOpacity?: number; }
+  export interface PathOptions { color?: string; weight?: number; fillColor?: string; fillOpacity?: number; opacity?: number; }
   export interface CircleMarkerOptions { radius?: number; }
   export interface TooltipOptions { direction?: string; offset?: PointExpression; opacity?: number; permanent?: boolean; }
   export interface LeafletEvent { type: string; }
   export interface LeafletEventHandlerFnMap { [eventName: string]: (event: LeafletEvent) => void; }
-  export class Map { fitBounds(bounds: LatLngBoundsExpression, options?: FitBoundsOptions): this; }
+  export class Map {
+    fitBounds(bounds: LatLngBoundsExpression, options?: FitBoundsOptions): this;
+    getContainer(): HTMLElement;
+    invalidateSize(options?: { pan?: boolean }): this;
+    getZoom(): number;
+    setView(center: LatLngExpression, zoom?: number, options?: { animate?: boolean }): this;
+  }
   export class Layer { }
   export class TileLayer extends Layer { }
   export class Path extends Layer { }

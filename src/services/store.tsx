@@ -114,7 +114,7 @@ interface Store {
   ready: boolean;
   canWrite: (section: 'vehicles' | 'drivers' | 'trips' | 'fuels' | 'maintenances' | 'alerts' | 'settings') => boolean;
   canView: (section: PermissionSection) => boolean;
-  update: (fn: (d: Data) => Data) => void;
+  update: (fn: (d: Data) => Data) => Promise<boolean>;
   role: Role | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -170,12 +170,13 @@ export function Provider({ children }: { children: ReactNode }) {
           const next = fn(latest.current);
           latest.current = next;
           setData(next);
-          queue.current = queue.current.then(async () => {
+          const attempt = queue.current.then(async () => {
             const saved = await api<{ revision: number; data: Data }>('/state', {
               method: 'PUT', body: JSON.stringify({ revision: revision.current, data: next }),
             });
             revision.current = saved.revision;
-          }).catch(async (e) => {
+          });
+          queue.current = attempt.catch(async (e) => {
             setNotice(`Alteração não salva: ${e.message}`);
             try {
               const state = await api<{ revision: number; data: Data }>('/state');
@@ -184,6 +185,7 @@ export function Provider({ children }: { children: ReactNode }) {
               setData(state.data);
             } catch {}
           });
+          return attempt.then(() => true).catch(() => false);
         },
         role,
         login: async (email, password) => {

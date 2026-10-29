@@ -18,18 +18,18 @@ export function RecordForm({
 }: {
   fields: Field[];
   initial: Record<string, string | number>;
-  onSave: (values: Record<string, string>) => void;
+  onSave: (values: Record<string, string>) => void | Promise<void>;
   onCancel: () => void;
   submit?: string;
 }) {
   const [error, setError] = useState('');
-  function save(e: FormEvent<HTMLFormElement>) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       const entries = Object.fromEntries(
         new FormData(e.currentTarget).entries(),
       ) as Record<string, string>;
-      onSave(entries);
+      await onSave(entries);
     } catch (err) {
       setError(
         err instanceof Error

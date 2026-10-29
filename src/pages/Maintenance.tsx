@@ -253,7 +253,7 @@ export function Maintenance() {
             initial={{
               type: 'Preventiva',
               date: localInput(new Date().toISOString()),
-              cost: 1500,
+              cost: '',
               interval: 20000,
             }}
             onSave={save}

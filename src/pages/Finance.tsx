@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Fuel, Wallet, Gauge } from 'lucide-react';
 import { useStore, uid } from '../services/store';
+import { api } from '../services/api';
+import type { RoutePlan } from '../types';
 import {
   PageTitle,
   Panel,
@@ -32,10 +34,18 @@ export function Finance() {
   const [search, setSearch] = useState('');
   const [vehicle, setVehicle] = useState('Todos');
   const [edit, setEdit] = useState<FuelRecord | 'new' | null>(null);
+  const [routeEstimates, setRouteEstimates] = useState<RoutePlan[]>([]);
+  const [routeLoadFailed, setRouteLoadFailed] = useState(false);
   const [period, setPeriod] = useState<Period>({
     from: localDate(new Date(Date.now() - 30 * 86400000)),
     to: localDate(new Date()),
   });
+  useEffect(() => {
+    let active = true;
+    api<RoutePlan[]>('/routes').then((routes) => { if (active) setRouteEstimates(routes); })
+      .catch(() => { if (active) setRouteLoadFailed(true); });
+    return () => { active = false; };
+  }, []);
   const subset = {
     ...data,
     trips: data.trips.filter(
@@ -207,9 +217,9 @@ export function Finance() {
           icon={<Wallet size={20} />}
         />
         <Stat
-          label="Pedágios"
-          value={money(m.tolls)}
-          detail="Viagens concluídas no período"
+          label="Pedágios previstos"
+          value={m.estimatedTolls > 0 ? money(m.estimatedTolls) : '—'}
+          detail="Estimativa interna calculada pelo percurso e pelos eixos"
           icon={<Wallet size={20} />}
         />
         <Stat
@@ -219,6 +229,23 @@ export function Finance() {
           icon={<Gauge size={20} />}
         />
       </div>
+      <Panel title="Pedágios das viagens" description="Estimativa interna conforme distância e eixos; tarifa oficial não consultada.">
+        {routeLoadFailed ? <Empty text="Não foi possível carregar as estimativas de pedágio." /> : routeEstimates.length ? <div className="table-wrap">
+          <table><thead><tr><th>Viagem</th><th>Veículo</th><th>Trajeto</th><th>Distância</th><th>Valor previsto</th><th>Status</th></tr></thead>
+            <tbody>{routeEstimates.map((route) => {
+              const trip = data.trips.find((item) => item.id === route.linkedTripId);
+              const truck = data.vehicles.find((item) => item.id === trip?.vehicleId);
+              return <tr key={route.id}>
+                <td><strong>{route.linkedTripId}</strong></td><td>{truck?.plate ?? '—'}</td>
+                <td>{route.origin} → {route.destination}</td>
+                <td>{(route.distanceMeters / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</td>
+                <td>{route.tollTotal == null ? '—' : money(route.tollTotal)}</td>
+                <td>{route.tollStatus === 'ESTIMATED' ? 'Estimativa interna' : route.estimateMessage}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div> : <Empty text="As estimativas aparecerão após cadastrar uma viagem e definir os eixos do caminhão." />}
+      </Panel>
       <Panel
         title="Comparativo da frota"
         description="Eficiência apurada com litros consumidos, registrados nas viagens concluídas"
@@ -341,7 +368,8 @@ export function Finance() {
       <p className="small muted footnote">
         Um abastecimento isolado não representa o combustível consumido. O MVP
         usa consumo efetivo registrado nas viagens. Custo operacional soma
-        abastecimentos, manutenções concluídas e pedágios do mesmo período.
+        abastecimentos e manutenções concluídas. Estimativas de pedágio são
+        exibidas separadamente e não compõem o custo realizado.
       </p>
       {edit && (
         <Modal
@@ -355,9 +383,9 @@ export function Finance() {
                 ? {
                     vehicleId: data.vehicles[0]?.id || '',
                     date: localInput(new Date().toISOString()),
-                    liters: 180,
-                    cost: 1134,
-                    km: data.vehicles[0]?.km || 0,
+                    liters: '',
+                    cost: '',
+                    km: '',
                     fuel: 'Diesel S10',
                     full: 'true',
                   }

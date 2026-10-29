@@ -21,8 +21,9 @@ export interface Vehicle {
   lastServiceKm: number;
   interval: number;
   city: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
+  axleCount: number | null;
 }
 export interface Driver {
   id: string;
@@ -105,4 +106,70 @@ export interface Alert {
 export interface Period {
   from: string;
   to: string;
+}
+
+export interface TollPriceHistory {
+  id: string;
+  amount: number;
+  currency: string;
+  source: string;
+  vehicleType: string;
+  billingType: 'NORMAL' | 'TAG';
+  axleCount: number;
+  observedAt: string;
+}
+
+export interface RouteToll {
+  id: string;
+  externalId: string;
+  name: string;
+  latitude: number | null;
+  longitude: number | null;
+  amount: number | null;
+  priceStatus: 'ESTIMATED' | 'UNPRICED' | 'LEGACY_UNVERIFIED';
+  currency: string | null;
+  source: string;
+  direction: string | null;
+  tollType: string | null;
+  vehicleType: string;
+  billingType: 'NORMAL' | 'TAG';
+  axleCount: number;
+  isCurrent: boolean;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  history: TollPriceHistory[];
+}
+
+export interface RoutePlan {
+  id: string;
+  linkedTripId: string;
+  origin: string;
+  destination: string;
+  originCoordinates: { lat: number; lng: number };
+  destinationCoordinates: { lat: number; lng: number };
+  /** GeoJSON coordinate order: [longitude, latitude]. */
+  geometry: [number, number][];
+  routeProvider: string;
+  providerRouteId: string | null;
+  distanceMeters: number;
+  durationSeconds: number;
+  vehicleType: string;
+  billingType: 'NORMAL' | 'TAG';
+  axleCount: number;
+  tollStatus: 'ESTIMATED' | 'INSUFFICIENT_DATA' | 'PENDING' | 'UNAVAILABLE' | 'LEGACY_UNVERIFIED';
+  tollTotal: number | null;
+  createdAt: string;
+  updatedAt: string;
+  lastTollQueryAt: string | null;
+  stale: boolean;
+  estimateMessage: string;
+  tolls: RouteToll[];
+}
+
+export interface RouteSummary {
+  routeCount: number;
+  estimatedRouteCount: number;
+  estimatedTollTotal: number;
+  lastTollQueryAt: string | null;
+  recentRoutes: RoutePlan[];
 }

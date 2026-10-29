@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMock } from '../src/data/mock';
+import { createMock } from './fixtures';
 import {
   metrics,
   late,
@@ -56,7 +56,8 @@ test('consumo usa litros efetivos, independente de litros abastecidos', () => {
 test('métricas usam custos e distâncias do mesmo período', () => {
   const d = createMock(now);
   const m = metrics(d);
-  assert.equal(m.cost, m.fuelCost + m.maintenanceCost + m.tolls);
+  assert.equal(m.cost, m.fuelCost + m.maintenanceCost);
+  assert.equal(m.estimatedTolls, m.tolls);
   assert.equal(m.costKm, m.cost / m.km);
   const empty = metrics(d, { from: '2028-01-01', to: '2028-01-02' });
   assert.equal(empty.cost, 0);

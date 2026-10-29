@@ -15,7 +15,6 @@ Verificado em 4 de outubro de 2026.
 - Seis categorias de alertas e suas criticidades.
 - Início, parada, retomada e encerramento sincronizados com a frota.
 - Rejeição de conflitos de veículo e motorista e encerramento inválido.
-- Respostas do assistente após mudanças nos dados, incluindo resumo e variações de perguntas.
 - Reconhecimento e correção de ocorrências.
 - Limites configuráveis dos diagnósticos.
 
@@ -33,7 +32,6 @@ Verificados em sessão isolada, sem alterar os dados da prévia principal:
 - Abertura, início e conclusão de ordem de serviço, atualização da revisão e disponibilidade.
 - Diagnóstico com problema, impacto, responsável e ação; resolução e histórico.
 - Clique nos marcadores e consulta de veículo, viagem e ocorrências no mapa.
-- Conversa com o assistente e consulta dos dados alterados.
 - Persistência das alterações após recarregar a página.
 - Dashboard, menu e formulário em viewport de 390 px, sem transbordamento horizontal da página. Tabelas possuem rolagem interna.
 - Ferramenta estruturada de resumo com entrada válida e rejeição de entrada inválida; ferramenta de navegação abrindo o módulo solicitado.

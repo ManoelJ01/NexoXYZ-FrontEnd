@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, Fuel, Gauge, Route, TriangleAlert, Truck, Wallet, Wrench } from 'lucide-react';
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../services/store';
 import type { Alert, Data, Role } from '../types';
 import { alerts, chartData, localDate, metrics, money, number } from '../algorithms/operations';
@@ -19,6 +19,9 @@ type ExecutiveSummary = {
 type CostPeriod = { cost: number };
 type Point = { label: string; value: number };
 type Metric = { label: string; value: string | number; detail: string; icon: typeof Truck };
+type DonutItem = { label: string; value: number; color: string; format: 'count' | 'money' };
+
+const donutColors = ['#14b8a6', '#f59e0b', '#64748b', '#8b5cf6'];
 
 const profileCopy: Record<Role, string> = {
   Operação: 'Acompanhe as viagens e resolva ocorrências em aberto.',
@@ -56,6 +59,65 @@ function ProfileChart({ title, points, kind, emptyText }: { title: string; point
   </Panel>;
 }
 
+function ProfileDonut({ title, description, items, emptyText }: { title: string; description?: string; items: DonutItem[]; emptyText: string }) {
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  const formatValue = (item: DonutItem) => item.format === 'money' ? money(item.value) : number(item.value);
+  return <Panel title={title} description={description}>
+    {total <= 0 ? <Empty text={emptyText} /> : <div className="overview-donut-layout">
+      <div className="overview-donut"><ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie data={items.filter((item) => item.value > 0)} dataKey="value" nameKey="label" innerRadius="58%" outerRadius="84%" paddingAngle={2} stroke="none">
+            {items.filter((item) => item.value > 0).map((item) => <Cell key={item.label} fill={item.color} />)}
+          </Pie>
+          <Tooltip formatter={(value, name) => {
+            const item = items.find((entry) => entry.label === name);
+            return [item ? formatValue({ ...item, value: Number(value) }) : number(Number(value)), name];
+          }} />
+        </PieChart>
+      </ResponsiveContainer></div>
+      <ul className="overview-donut-legend">
+        {items.map((item) => <li key={item.label}>
+          <span className="donut-legend-swatch" style={{ backgroundColor: item.color }} />
+          <span className="donut-legend-copy"><span>{item.label}</span><strong>{formatValue(item)}</strong><small>{(item.value / total * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</small></span>
+        </li>)}
+      </ul>
+    </div>}
+  </Panel>;
+}
+
+function deliveryStatusItems(data: Data): DonutItem[] {
+  const eligible = data.trips.filter((trip) => trip.status !== 'Cancelada');
+  const onTime = eligible.filter((trip) => trip.status === 'Concluída' && Boolean(trip.arrival) && new Date(trip.arrival).getTime() <= new Date(trip.expected).getTime()).length;
+  const late = eligible.filter((trip) => trip.status === 'Concluída' && (!trip.arrival || new Date(trip.arrival).getTime() > new Date(trip.expected).getTime())).length;
+  const pending = eligible.filter((trip) => trip.status !== 'Concluída').length;
+  return [
+    { label: 'Entregues no prazo', value: onTime, color: donutColors[0], format: 'count' },
+    { label: 'Entregues com atraso', value: late, color: donutColors[1], format: 'count' },
+    { label: 'Pendentes ou em andamento', value: pending, color: donutColors[2], format: 'count' },
+  ];
+}
+
+function maintenanceStatusItems(data: Data): DonutItem[] {
+  const activeVehicles = data.vehicles.filter((vehicle) => vehicle.status !== 'Inativo');
+  let inMaintenance = 0;
+  let stopped = 0;
+  let reviewDue = 0;
+  let upToDate = 0;
+  for (const vehicle of activeVehicles) {
+    const hasOpenOrder = data.maintenances.some((order) => order.vehicleId === vehicle.id && order.status !== 'Concluída');
+    if (vehicle.status === 'Em manutenção' || hasOpenOrder) inMaintenance++;
+    else if (vehicle.status === 'Parado') stopped++;
+    else if (vehicle.lastServiceKm + vehicle.interval - vehicle.km <= data.settings.nearKm) reviewDue++;
+    else upToDate++;
+  }
+  return [
+    { label: 'Em dia', value: upToDate, color: donutColors[0], format: 'count' },
+    { label: 'Revisão pendente ou vencida', value: reviewDue, color: donutColors[1], format: 'count' },
+    { label: 'Em manutenção', value: inMaintenance, color: donutColors[2], format: 'count' },
+    { label: 'Em parada', value: stopped, color: donutColors[3], format: 'count' },
+  ];
+}
+
 function profileAlerts(role: Role, source: Alert[]): Alert[] {
   const open = source.filter((alert) => !alert.resolvedAt);
   if (role === 'Operação') return open.filter((alert) => alert.owner === 'Operação');
@@ -85,7 +147,7 @@ function profileMetrics(role: Role, data: Data, visibleAlerts: Alert[], costSumm
     { label: 'Alertas de diagnóstico', value: diagnostics, detail: 'Relacionados à manutenção', icon: Gauge },
   ];
   if (role === 'Financeiro') return [
-    { label: 'Custo operacional', value: money(current.cost), detail: 'Combustível, manutenção e pedágios', icon: Wallet },
+    { label: 'Custo operacional', value: money(current.cost), detail: 'Despesas reais registradas', icon: Wallet },
     { label: 'Custo por km', value: money(current.costKm), detail: `${number(current.km)} km concluídos`, icon: Gauge },
     { label: 'Gasto com abastecimento', value: money(current.fuelCost), detail: 'Abastecimentos registrados', icon: Fuel },
     { label: 'Gasto com manutenção', value: money(current.maintenanceCost), detail: 'Ordens concluídas', icon: Wrench },
@@ -96,7 +158,7 @@ function profileMetrics(role: Role, data: Data, visibleAlerts: Alert[], costSumm
     { label: 'Alertas críticos', value: visibleAlerts.length, detail: 'Exigem decisão prioritária', icon: TriangleAlert },
     { label: 'Viagens em andamento', value: costSummary?.liveTrips ?? liveTrips, detail: 'Em deslocamento ou parada', icon: Route },
     { label: 'Disponibilidade da frota', value: vehicles ? `${Math.round(available / vehicles * 100)}%` : '—', detail: `${available} de ${vehicles} veículos disponíveis`, icon: Truck },
-    { label: 'Custo operacional', value: money(costSummary?.cost ?? current.cost), detail: 'Histórico registrado', icon: Wallet },
+    { label: 'Custo operacional', value: money(costSummary?.cost ?? current.cost), detail: 'Combustível e manutenção registrados', icon: Wallet },
   ];
 }
 
@@ -110,6 +172,7 @@ export function Dashboard() {
   const [executiveFailed, setExecutiveFailed] = useState(false);
   const [trend, setTrend] = useState<Point[]>([]);
   const [executiveLoading, setExecutiveLoading] = useState(activeRole === 'Diretoria');
+
 
   useEffect(() => {
     if (activeRole !== 'Diretoria') return;
@@ -170,6 +233,26 @@ export function Dashboard() {
       ? <ProfileChart title="Manutenções por veículo" points={maintenancesByVehicle} kind="bar" emptyText="Ainda não há ordens de manutenção registradas." />
       : <ProfileChart title="Evolução dos custos operacionais" points={costPoints} kind="cost" emptyText={waitingForExecutive ? 'Carregando custos registrados…' : executiveFailed && activeRole === 'Diretoria' ? 'Não foi possível consultar a evolução dos custos.' : 'Ainda não há custos registrados no período.'} />;
 
+  const financialMetrics = activeRole === 'Financeiro' ? metrics(data) : null;
+  const donut = activeRole === 'Financeiro'
+    ? <ProfileDonut
+        title="Composição dos custos operacionais"
+        description="Custos realizados; pedágios previstos ficam separados."
+        items={[
+          { label: 'Combustível', value: financialMetrics!.fuelCost, color: donutColors[0], format: 'money' },
+          { label: 'Manutenção', value: financialMetrics!.maintenanceCost, color: donutColors[1], format: 'money' },
+        ]}
+        emptyText="Sem dados disponíveis para compor os custos."
+      />
+    : activeRole === 'Manutenção'
+      ? <ProfileDonut title="Situação da manutenção da frota" description="Cada veículo ativo aparece em uma única condição." items={maintenanceStatusItems(data)} emptyText="Sem veículos ativos disponíveis para classificar." />
+      : <ProfileDonut
+          title={activeRole === 'Operação' ? 'Status das viagens' : 'Status das entregas'}
+          description="Viagens canceladas ficam fora da distribuição."
+          items={deliveryStatusItems(data)}
+          emptyText="Sem dados disponíveis de entregas."
+        />;
+
   return <>
     <StateBanner alerts={bannerAlerts} loading={waitingForExecutive} unavailable={executiveFailed && activeRole === 'Diretoria'} />
     <PageTitle eyebrow={activeRole.toUpperCase()} title="Visão geral" description={profileCopy[activeRole]} />
@@ -177,6 +260,10 @@ export function Dashboard() {
     <section className="stats-grid overview-kpis" aria-label="Indicadores do perfil">
       {kpis.slice(0, 4).map((metric) => <Stat key={metric.label} label={metric.label} value={waitingForExecutive ? '…' : executiveFailed && activeRole === 'Diretoria' ? '—' : metric.value} detail={metric.detail} icon={<metric.icon size={20} />} />)}
     </section>
-    {chart}
+    <section className="overview-charts" aria-label="Gráficos da visão geral">
+      {chart}
+      {donut}
+    </section>
+
   </>;
 }

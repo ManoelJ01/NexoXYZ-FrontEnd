@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Truck, Users } from 'lucide-react';
 import { useStore, uid } from '../services/store';
+import { api } from '../services/api';
 import {
   PageTitle,
   Panel,
@@ -11,7 +12,7 @@ import {
 } from '../components/UI';
 import { RecordForm, options, type Field } from '../components/RecordForm';
 import { alerts, date, number, money } from '../algorithms/operations';
-import type { Vehicle, Driver } from '../types';
+import type { RoutePlan, Vehicle, Driver } from '../types';
 const statuses = [
   'Disponível',
   'Em viagem',
@@ -66,20 +67,10 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
       type: 'number',
       min: 1,
     },
-    { key: 'city', label: 'Cidade atual' },
+    { key: 'city', label: 'Cidade base (opcional)', required: false },
     {
-      key: 'lat',
-      label: 'Latitude',
-      type: 'number',
-      min: -34,
-      max: 6,
-    },
-    {
-      key: 'lng',
-      label: 'Longitude',
-      type: 'number',
-      min: -74,
-      max: -34,
+      key: 'axleCount', label: 'Quantidade de eixos para estimativa de pedágio', required: false,
+      options: [{ value: '', label: 'Não informado' }, ...Array.from({ length: 9 }, (_, i) => ({ value: String(i + 2), label: `${i + 2} eixos` }))],
     },
   ];
   const driverFields: Field[] = [
@@ -122,11 +113,12 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
             status: 'Disponível',
             lastServiceKm: 0,
             interval: 20000,
-            city: 'São Paulo',
-            lat: -23.55,
-            lng: -46.63,
+            city: '',
+            lat: null,
+            lng: null,
+            axleCount: '',
           };
-  function save(values: Record<string, string>) {
+  async function save(values: Record<string, string>) {
     if (drivers) {
       if (
         data.drivers.some(
@@ -154,13 +146,14 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
         active: values.active === 'true',
         vehicleId: values.vehicleId,
       };
-      update((d) => ({
+      const persisted = await update((d) => ({
         ...d,
         drivers:
           edit === 'new'
             ? [...d.drivers, item]
             : d.drivers.map((v) => (v.id === item.id ? item : v)),
       }));
+      if (!persisted) throw Error('O cadastro do motorista não foi salvo.');
     } else {
       const current = edit && edit !== 'new' ? edit.id : uid('V');
       const plate = values.plate.trim().toUpperCase();
@@ -224,17 +217,28 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
         status: values.status as Vehicle['status'],
         lastServiceKm: +values.lastServiceKm,
         interval: +values.interval,
-        city: values.city.trim(),
-        lat: +values.lat,
-        lng: +values.lng,
+        city: (values.city ?? '').trim(),
+        lat: previous?.lat ?? null,
+        lng: previous?.lng ?? null,
+        axleCount: values.axleCount ? +values.axleCount : null,
       };
-      update((d) => ({
+      const persisted = await update((d) => ({
         ...d,
         vehicles:
           edit === 'new'
             ? [...d.vehicles, item]
             : d.vehicles.map((v) => (v.id === item.id ? item : v)),
       }));
+      if (!persisted) throw Error('O cadastro do caminhão não foi salvo.');
+      if (previous && previous.axleCount !== item.axleCount) {
+        const affectedTrips = data.trips.filter((trip) => trip.vehicleId === current && ['Planejada', 'Em andamento', 'Parada'].includes(trip.status));
+        for (const trip of affectedTrips) {
+          try {
+            const route = await api<RoutePlan>(`/routes/trips/${encodeURIComponent(trip.id)}/estimate`, { method: 'POST' });
+            await update((d) => ({ ...d, trips: d.trips.map((entry) => entry.id === trip.id ? { ...entry, tolls: route.tollTotal ?? 0 } : entry) }));
+          } catch { notify(`Caminhão salvo. A estimativa de pedágio da viagem ${trip.id} permanece pendente.`); }
+        }
+      }
     }
     setEdit(null);
     notify(
@@ -312,7 +316,7 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
                     ]
                   : [
                       'Veículo / modelo',
-                      'Localização',
+                      'Cidade base',
                       'Quilometragem',
                       'Próxima revisão',
                       'Status',
@@ -442,7 +446,8 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
                   'Consumo de referência',
                   `${(detail as Vehicle).reference} km/L`,
                 ],
-                ['Localização', (detail as Vehicle).city],
+                ['Cidade base', (detail as Vehicle).city || 'Não informada'],
+                ['Rastreamento GPS', 'Sem dados de rastreamento'],
               ].map(([label, value]) => (
                 <div className="detail-item" key={label}>
                   <small>{label}</small>

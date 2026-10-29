@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Route } from 'lucide-react';
 import { useStore, uid, changeTrip } from '../services/store';
+import { api } from '../services/api';
 import {
   PageTitle,
   Panel,
@@ -10,8 +11,8 @@ import {
   SearchBar,
 } from '../components/UI';
 import { RecordForm, localInput, type Field } from '../components/RecordForm';
-import { date, late, number, stoppedHours } from '../algorithms/operations';
-import type { Trip, TripStatus } from '../types';
+import { date, late, money, number, stoppedHours } from '../algorithms/operations';
+import type { RoutePlan, Trip, TripStatus } from '../types';
 export function Trips() {
   const { data, update, notify, canWrite } = useStore();
   const writable = canWrite('trips');
@@ -20,8 +21,15 @@ export function Trips() {
   const [create, setCreate] = useState(false);
   const [detail, setDetail] = useState<Trip | null>(null);
   const [finish, setFinish] = useState<Trip | null>(null);
+  const [editTrip, setEditTrip] = useState<Trip | null>(null);
   const [cancel, setCancel] = useState<Trip | null>(null);
   const [actionError, setActionError] = useState('');
+  const [routeEstimates, setRouteEstimates] = useState<RoutePlan[]>([]);
+  useEffect(() => {
+    let active = true;
+    api<RoutePlan[]>('/routes').then((routes) => { if (active) setRouteEstimates(routes); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const fields: Field[] = [
     { key: 'origin', label: 'Origem' },
     { key: 'destination', label: 'Destino' },
@@ -49,16 +57,17 @@ export function Trips() {
     },
     { key: 'departure', label: 'Saída planejada', type: 'datetime-local' },
     { key: 'expected', label: 'Chegada prevista', type: 'datetime-local' },
-    { key: 'tolls', label: 'Pedágio previsto (R$)', type: 'number', min: 0 },
   ];
-  function save(v: Record<string, string>) {
+  async function save(v: Record<string, string>) {
     if (!v.vehicleId || !v.driverId)
       throw Error('Cadastre um veículo e motorista disponíveis.');
     if (new Date(v.expected) <= new Date(v.departure))
       throw Error('A previsão de chegada deve ser posterior à saída.');
     const vehicle = data.vehicles.find((x) => x.id === v.vehicleId)!;
+    const id = editTrip?.id ?? uid('VG');
     const t: Trip = {
-      id: uid('VG'),
+      ...(editTrip ?? {} as Trip),
+      id,
       origin: v.origin.trim(),
       destination: v.destination.trim(),
       vehicleId: v.vehicleId,
@@ -72,11 +81,23 @@ export function Trips() {
       stoppedAt: '',
       stops: [],
       consumedLiters: 0,
-      tolls: +v.tolls,
+      tolls: editTrip?.tolls ?? 0,
     };
-    update((d) => ({ ...d, trips: [t, ...d.trips] }));
+    const saved = await update((d) => ({ ...d, trips: editTrip
+      ? d.trips.map((existing) => existing.id === id ? t : existing)
+      : [t, ...d.trips] }));
+    if (!saved) throw Error('A viagem não foi salva no servidor. Tente novamente.');
     setCreate(false);
-    notify('Viagem planejada. Inicie quando o veículo estiver pronto.');
+    setEditTrip(null);
+    notify(editTrip ? 'Viagem atualizada. Rota e pedágio serão sincronizados.' : 'Viagem salva. Rota e pedágio serão calculados em segundo plano.');
+    void api<RoutePlan>(`/routes/trips/${encodeURIComponent(id)}/estimate`, { method: 'POST' })
+      .then(async (route) => {
+        setRouteEstimates((previous) => [route, ...previous.filter((item) => item.id !== route.id)]);
+        const estimateSaved = await update((d) => ({ ...d, trips: d.trips.map((trip) =>
+          trip.id === id ? { ...trip, tolls: route.tollTotal ?? 0 } : trip) }));
+        if (!estimateSaved) notify('A rota foi calculada, mas o resumo financeiro não pôde ser sincronizado.');
+      })
+      .catch((reason) => notify(reason instanceof Error ? `Viagem salva; rota pendente: ${reason.message}` : 'Viagem salva; cálculo da rota pendente.'));
   }
   function change(t: Trip, next: TripStatus) {
     try {
@@ -159,6 +180,7 @@ export function Trips() {
               <tr>
                 {[
                   'Viagem / trajeto',
+                  'Pedágio previsto',
                   'Veículo / motorista',
                   'Previsão de chegada',
                   'Status',
@@ -176,6 +198,14 @@ export function Trips() {
                     <small>
                       {t.origin} → {t.destination}
                     </small>
+                  </td>
+                  <td>
+                    {(() => {
+                      const estimate = routeEstimates.find((item) => item.linkedTripId === t.id);
+                      return estimate?.tollStatus === 'ESTIMATED'
+                        ? <><strong>{money(estimate.tollTotal ?? 0)}</strong><small>Estimativa interna; tarifa oficial não consultada.</small></>
+                        : <small>{estimate?.estimateMessage ?? 'Rota e pedágio pendentes'}</small>;
+                    })()}
                   </td>
                   <td>
                     {data.vehicles.find((v) => v.id === t.vehicleId)?.plate}
@@ -205,6 +235,7 @@ export function Trips() {
                       </button>
                       {writable && t.status === 'Planejada' && (
                         <>
+                          <button className="secondary" onClick={() => setEditTrip(t)}>Editar</button>
                           <button
                             className="primary"
                             onClick={() => change(t, 'Em andamento')}
@@ -265,11 +296,16 @@ export function Trips() {
               expected: localInput(
                 new Date(Date.now() + 86400000).toISOString(),
               ),
-              tolls: 0,
             }}
             onSave={save}
             onCancel={() => setCreate(false)}
           />
+        </Modal>
+      )}
+      {editTrip && (
+        <Modal title={`Editar viagem ${editTrip.id}`} onClose={() => setEditTrip(null)}>
+          <p className="muted small modal-intro">A alteração da origem, destino ou caminhão atualiza a rota e a estimativa associadas.</p>
+          <RecordForm fields={fields} initial={{ origin: editTrip.origin, destination: editTrip.destination, vehicleId: editTrip.vehicleId, driverId: editTrip.driverId, departure: localInput(editTrip.departure), expected: localInput(editTrip.expected) }} onSave={save} onCancel={() => setEditTrip(null)} submit="Salvar e atualizar rota" />
         </Modal>
       )}
       {finish && (
@@ -293,14 +329,7 @@ export function Trips() {
                 min: 0.01,
               },
             ]}
-            initial={{
-              endKm:
-                Math.max(
-                  data.vehicles.find((v) => v.id === finish.vehicleId)!.km,
-                  finish.startKm,
-                ) + 450,
-              consumed: 140,
-            }}
+            initial={{ endKm: '', consumed: '' }}
             onCancel={() => setFinish(null)}
             submit="Confirmar encerramento"
             onSave={(v) => {

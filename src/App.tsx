@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Truck,
@@ -26,7 +26,7 @@ import { Maintenance } from './pages/Maintenance';
 import { Alerts } from './pages/Alerts';
 import { Territory } from './pages/Territory';
 import { Settings as SettingsPage } from './pages/Settings';
-import { Chat } from './components/Chat';
+import { MessagingWidget } from './components/MessagingWidget';
 import { WebTools } from './services/webmcp';
 const nav = [
   ['/', 'Visão geral', LayoutDashboard],
@@ -41,11 +41,19 @@ const nav = [
 export default function App() {
   const { role, ready, logout, notice, data, canView } = useStore();
   const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    if (!menu) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menu]);
   if (!role) return <Login />;
   if (!ready) return <div className="app-loading">Carregando dados da operação…</div>;
   return (
     <div className="app">
-      <aside className={`sidebar ${menu ? 'opened' : ''}`}>
+      <aside id="main-navigation" className={`sidebar ${menu ? 'opened' : ''}`} aria-label="Navegação principal" aria-hidden={!menu} inert={!menu}>
         <NavLink to="/" className="brand">
           <Network />
           <span>
@@ -90,14 +98,16 @@ export default function App() {
         </div>
       </aside>
       {menu && (
-        <div className="sidebar-overlay" onClick={() => setMenu(false)} />
+        <button className="sidebar-overlay" aria-label="Fechar menu" onClick={() => setMenu(false)} />
       )}
       <div className="app-body">
         <header className="topbar">
           <div>
             <button
               className="icon-button mobile-menu"
-              aria-label="Abrir navegação"
+              aria-label={menu ? 'Fechar navegação' : 'Abrir navegação'}
+              aria-expanded={menu}
+              aria-controls="main-navigation"
               onClick={() => setMenu(!menu)}
             >
               <Menu />
@@ -132,11 +142,8 @@ export default function App() {
             <Route path="*" element={<Dashboard />} />
           </Routes>
         </main>
-        <footer>
-          NEXO | XYZ LogicFlow <span>Inteligência operacional · MVP 1.0</span>
-        </footer>
       </div>
-      <Chat />
+      <MessagingWidget />
       <WebTools />
       {notice && (
         <div className="toast" role="status">
