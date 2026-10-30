@@ -1,4 +1,5 @@
-const base = '/api';
+const apiHost = import.meta.env.VITE_API_URL || '';
+const base = `${apiHost}/api`;
 export interface Session { token: string; role: string; email: string }
 export function session(): Session | null {
   try { return JSON.parse(sessionStorage.getItem('nexo-session') || 'null'); }
