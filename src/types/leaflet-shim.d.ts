@@ -22,8 +22,13 @@ declare module 'leaflet' {
   export interface InteractiveLayerOptions { }
   export interface PathOptions { color?: string; weight?: number; fillColor?: string; fillOpacity?: number; opacity?: number; }
   export interface CircleMarkerOptions { radius?: number; }
+  export interface MarkerOptions { icon?: Icon; opacity?: number; interactive?: boolean; }
+  export interface PopupOptions { autoPan?: boolean; closeButton?: boolean; }
+  export interface DivIconOptions { className?: string; html?: string; iconSize?: PointExpression; iconAnchor?: PointExpression; }
+  export interface Icon { }
   export interface TooltipOptions { direction?: string; offset?: PointExpression; opacity?: number; permanent?: boolean; }
   export interface LeafletEvent { type: string; }
+  export function divIcon(options: DivIconOptions): Icon;
   export interface LeafletEventHandlerFnMap { [eventName: string]: (event: LeafletEvent) => void; }
   export class Map {
     fitBounds(bounds: LatLngBoundsExpression, options?: FitBoundsOptions): this;

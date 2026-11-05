@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Plus, Wrench } from 'lucide-react';
-import { useStore, uid } from '../services/store';
+import { Plus, Trash2, Wrench } from 'lucide-react';
+import { useStore, uid, removeMaintenance } from '../services/store';
 import {
   PageTitle,
   Panel,
@@ -25,6 +25,12 @@ export function Maintenance() {
   const [create, setCreate] = useState(false);
   const [finish, setFinish] = useState<Order | null>(null);
   const [detail, setDetail] = useState<Order | null>(null);
+  async function deleteOrder(order: Order) {
+    if (!window.confirm(`Excluir a ordem ${order.id}? ${order.status === 'Concluída' ? 'O custo realizado será removido dos indicadores.' : 'A ordem pendente será removida e os indicadores atualizados.'}`)) return;
+    try {
+      if (await update((state) => removeMaintenance(state, order.id))) notify('Ordem excluída. Indicadores atualizados.');
+    } catch (reason) { notify(reason instanceof Error ? reason.message : 'Não foi possível excluir a ordem.'); }
+  }
   const fields: Field[] = [
     {
       key: 'vehicleId',
@@ -237,6 +243,7 @@ export function Maintenance() {
                           Finalizar
                         </button>
                       )}
+                      {writable && <button type="button" className="danger-button" title="Excluir ordem de manutenção" aria-label={`Excluir ordem ${o.id}`} disabled={o.status !== 'Concluída' && !data.maintenances.some((other) => other.id !== o.id && other.vehicleId === o.vehicleId && other.status !== 'Concluída') && !canWrite('vehicles')} onClick={() => void deleteOrder(o)}><Trash2 size={15}/></button>}
                     </div>
                   </td>
                 </tr>

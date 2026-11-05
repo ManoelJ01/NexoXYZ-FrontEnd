@@ -72,6 +72,8 @@ export function changeTrip(
     return {
       ...trip,
       status,
+      fuelType: trip.status === 'Planejada' && status === 'Em andamento' ? v.fuel
+        : ['Em andamento', 'Concluída'].includes(status) ? (trip.fuelType || v.fuel) : trip.fuelType,
       departure:
         trip.status === 'Planejada' && status === 'Em andamento'
           ? timestamp
@@ -109,6 +111,72 @@ export function changeTrip(
     ),
   };
 }
+
+function pruneAlertHistory(d: Data, remove: (alert: Data['history'][number]) => boolean): Data {
+  const removedIds = new Set(d.history.filter(remove).map((alert) => alert.id));
+  if (!removedIds.size) return d;
+  return {
+    ...d,
+    history: d.history.filter((alert) => !removedIds.has(alert.id)),
+    resolved: Object.fromEntries(Object.entries(d.resolved).filter(([id]) => !removedIds.has(id))),
+  };
+}
+
+export function removeTrip(d: Data, id: string): Data {
+  const trip = d.trips.find((item) => item.id === id);
+  if (!trip) throw Error('Viagem não encontrada.');
+  if (['Em andamento', 'Parada'].includes(trip.status))
+    throw Error('Encerre ou retome a viagem antes de excluí-la.');
+  const next = { ...d, trips: d.trips.filter((item) => item.id !== id) };
+  return pruneAlertHistory(next, (alert) => alert.tripId === id);
+}
+
+export function removeDriver(d: Data, id: string): Data {
+  const driver = d.drivers.find((item) => item.id === id);
+  if (!driver) throw Error('Motorista não encontrado.');
+  const tripIds = new Set(d.trips.filter((trip) => trip.driverId === id).map((trip) => trip.id));
+  if (d.trips.some((trip) => trip.driverId === id && ['Em andamento', 'Parada'].includes(trip.status)))
+    throw Error('Encerre ou retome a viagem ativa antes de excluir o motorista.');
+  const next = { ...d, drivers: d.drivers.filter((item) => item.id !== id), trips: d.trips.filter((trip) => trip.driverId !== id) };
+  return pruneAlertHistory(next, (alert) => !!alert.tripId && tripIds.has(alert.tripId));
+}
+
+export function removeVehicle(d: Data, id: string): Data {
+  if (!d.vehicles.some((item) => item.id === id)) throw Error('Veículo não encontrado.');
+  const tripIds = new Set(d.trips.filter((trip) => trip.vehicleId === id).map((trip) => trip.id));
+  if (d.trips.some((trip) => trip.vehicleId === id && ['Em andamento', 'Parada'].includes(trip.status)))
+    throw Error('Encerre ou retome a viagem ativa antes de excluir o veículo.');
+  const next: Data = {
+    ...d,
+    vehicles: d.vehicles.filter((item) => item.id !== id),
+    drivers: d.drivers.map((driver) => driver.vehicleId === id ? { ...driver, vehicleId: '' } : driver),
+    trips: d.trips.filter((trip) => trip.vehicleId !== id),
+    fuels: d.fuels.filter((fuel) => fuel.vehicleId !== id),
+    maintenances: d.maintenances.filter((order) => order.vehicleId !== id),
+  };
+  return pruneAlertHistory(next, (alert) => alert.vehicleId === id || (!!alert.tripId && tripIds.has(alert.tripId)));
+}
+
+export function removeFuel(d: Data, id: string): Data {
+  if (!d.fuels.some((item) => item.id === id)) throw Error('Abastecimento não encontrado.');
+  const next = { ...d, fuels: d.fuels.filter((item) => item.id !== id) };
+  return pruneAlertHistory(next, (alert) => alert.id === `fuel-${id}`);
+}
+
+export function removeMaintenance(d: Data, id: string): Data {
+  const order = d.maintenances.find((item) => item.id === id);
+  if (!order) throw Error('Ordem de manutenção não encontrada.');
+  const maintenances = d.maintenances.filter((item) => item.id !== id);
+  const stillPending = maintenances.some((item) => item.vehicleId === order.vehicleId && item.status !== 'Concluída');
+  return {
+    ...d,
+    maintenances,
+    vehicles: !stillPending ? d.vehicles.map((vehicle) => vehicle.id === order.vehicleId && vehicle.status === 'Em manutenção'
+      ? { ...vehicle, status: 'Disponível' }
+      : vehicle) : d.vehicles,
+  };
+}
+
 interface Store {
   data: Data;
   ready: boolean;

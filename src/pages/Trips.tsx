@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Plus, Route } from 'lucide-react';
-import { useStore, uid, changeTrip } from '../services/store';
+import { Plus, Route, Trash2 } from 'lucide-react';
+import { useStore, uid, changeTrip, removeTrip } from '../services/store';
 import { api } from '../services/api';
 import {
   PageTitle,
@@ -71,6 +71,7 @@ export function Trips() {
       origin: v.origin.trim(),
       destination: v.destination.trim(),
       vehicleId: v.vehicleId,
+      fuelType: vehicle.fuel,
       driverId: v.driverId,
       departure: new Date(v.departure).toISOString(),
       expected: new Date(v.expected).toISOString(),
@@ -108,6 +109,15 @@ export function Trips() {
     } catch (e) {
       setActionError((e as Error).message);
     }
+  }
+  async function deleteTrip(trip: Trip) {
+    const active = ['Em andamento', 'Parada'].includes(trip.status);
+    if (active) { setActionError('Encerre ou retome a viagem ativa antes de excluí-la.'); return; }
+    if (!window.confirm(`Excluir a viagem ${trip.id}? Ela será removida do histórico e deixará de contar nos indicadores.`)) return;
+    try {
+      if (await update((state) => removeTrip(state, trip.id))) notify('Viagem excluída. Indicadores atualizados.');
+      setActionError('');
+    } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Não foi possível excluir a viagem.'); }
   }
   const rows = data.trips.filter((t) => {
     const vehicle = data.vehicles.find((v) => v.id === t.vehicleId);
@@ -274,6 +284,7 @@ export function Trips() {
                           Encerrar
                         </button>
                       )}
+                      {writable && !['Em andamento', 'Parada'].includes(t.status) && <button type="button" className="danger-button" title="Excluir viagem" aria-label={`Excluir viagem ${t.id}`} disabled={data.history.some((alert) => alert.tripId === t.id) && !canWrite('alerts')} onClick={() => void deleteTrip(t)}><Trash2 size={15}/></button>}
                     </div>
                   </td>
                 </tr>

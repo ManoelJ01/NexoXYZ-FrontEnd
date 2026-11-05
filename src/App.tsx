@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Bell,
+  Leaf,
 } from 'lucide-react';
 import { useStore } from './services/store';
 import { Login } from './pages/Login';
@@ -28,6 +29,7 @@ import { Territory } from './pages/Territory';
 import { Settings as SettingsPage } from './pages/Settings';
 import { MessagingWidget } from './components/MessagingWidget';
 import { WebTools } from './services/webmcp';
+import { Esg } from './pages/Esg';
 const nav = [
   ['/', 'Visão geral', LayoutDashboard],
   ['/frota', 'Veículos', Truck],
@@ -37,23 +39,29 @@ const nav = [
   ['/manutencao', 'Manutenção', Wrench],
   ['/alertas', 'Alertas e diagnósticos', TriangleAlert],
   ['/territorio', 'Visão territorial', Map],
+  ['/esg', 'ESG e Sustentabilidade', Leaf],
 ] as const;
 export default function App() {
   const { role, ready, logout, notice, data, canView } = useStore();
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(() => {
+    try {
+      return window.localStorage.getItem('nexo-sidebar-expanded') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   useEffect(() => {
-    if (!menu) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenu(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
+    try {
+      window.localStorage.setItem('nexo-sidebar-expanded', String(menu));
+    } catch {
+      // Keep the sidebar usable when storage is unavailable.
+    }
   }, [menu]);
   if (!role) return <Login />;
   if (!ready) return <div className="app-loading">Carregando dados da operação…</div>;
   return (
     <div className="app">
-      <aside id="main-navigation" className={`sidebar ${menu ? 'opened' : ''}`} aria-label="Navegação principal" aria-hidden={!menu} inert={!menu}>
+      <aside id="main-navigation" className={`sidebar ${menu ? 'expanded' : 'collapsed'}`} aria-label="Navegação principal">
         <NavLink to="/" className="brand">
           <Network />
           <span>
@@ -62,12 +70,12 @@ export default function App() {
         </NavLink>
         <div className="workspace-label">CENTRAL DE GESTÃO</div>
         <nav>
-          {nav.filter(([to]) => to === '/' ? canView('dashboard') : to === '/frota' ? canView('vehicles') : to === '/motoristas' ? canView('drivers') : to === '/viagens' ? canView('trips') : to === '/financeiro' ? canView('finance') : to === '/manutencao' ? canView('maintenance') : to === '/alertas' ? canView('alerts') : canView('territory')).map(([to, label, Icon]) => (
+          {nav.filter(([to]) => to === '/' ? canView('dashboard') : to === '/frota' ? canView('vehicles') : to === '/motoristas' ? canView('drivers') : to === '/viagens' ? canView('trips') : to === '/financeiro' ? canView('finance') : to === '/manutencao' ? canView('maintenance') : to === '/alertas' ? canView('alerts') : to === '/esg' ? canView('esg') : canView('territory')).map(([to, label, Icon]) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
-              onClick={() => setMenu(false)}
+              title={!menu ? label : undefined}
             >
               <Icon size={20} />
               <span>{label}</span>
@@ -79,9 +87,9 @@ export default function App() {
             </NavLink>
           ))}
           {role === 'Administrador' && (
-            <NavLink to="/configuracoes" onClick={() => setMenu(false)}>
+            <NavLink to="/configuracoes" title={!menu ? 'Configurações' : undefined}>
               <Settings size={20} />
-              Configurações
+              <span>Configurações</span>
             </NavLink>
           )}
         </nav>
@@ -93,19 +101,16 @@ export default function App() {
           </div>
           <button className="logout" onClick={logout}>
             <LogOut size={18} />
-            Sair
+            <span>Sair</span>
           </button>
         </div>
       </aside>
-      {menu && (
-        <button className="sidebar-overlay" aria-label="Fechar menu" onClick={() => setMenu(false)} />
-      )}
       <div className="app-body">
         <header className="topbar">
           <div>
             <button
               className="icon-button mobile-menu"
-              aria-label={menu ? 'Fechar navegação' : 'Abrir navegação'}
+              aria-label={menu ? 'Recolher menu lateral' : 'Expandir menu lateral'}
               aria-expanded={menu}
               aria-controls="main-navigation"
               onClick={() => setMenu(!menu)}
@@ -138,6 +143,7 @@ export default function App() {
             <Route path="/manutencao" element={canView('maintenance') ? <Maintenance /> : <Navigate to="/" replace />} />
             <Route path="/alertas" element={canView('alerts') ? <Alerts /> : <Navigate to="/" replace />} />
             <Route path="/territorio" element={canView('territory') ? <Territory /> : <Navigate to="/" replace />} />
+            <Route path="/esg" element={canView('esg') ? <Esg /> : <Navigate to="/" replace />} />
             <Route path="/configuracoes" element={<SettingsPage />} />
             <Route path="*" element={<Dashboard />} />
           </Routes>

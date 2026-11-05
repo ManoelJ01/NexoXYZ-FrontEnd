@@ -66,12 +66,12 @@ export function Territory() {
   const routeValid = !!selectedRoute && selectedRoute.geometry.length > 1;
   const trucksWithoutGps = data.vehicles.filter((vehicle) => vehicle.status !== 'Inativo');
 
-  return <>
+  return <div className="territory-page">
     <PageTitle eyebrow="MAPA E VIAGENS" title="Território e rastreamento" description="Rotas e custos vinculados às viagens cadastradas. As posições GPS só aparecem quando uma fonte real estiver conectada." />
     <div className="territory-layout route-territory-layout">
       <Panel title="Mapa de viagens" description="OpenStreetMap · geometria rodoviária do serviço de roteamento">
-        {routeValid ? <RoutingMap route={selectedRoute} /> : <div className="map-empty-state"><MapPin size={28} /><strong>{loadingRoute ? 'Calculando a rota…' : selectedTrip ? 'Rota sem geometria disponível' : 'Selecione uma viagem para exibir o mapa'}</strong><span>{loadingRoute ? 'O resultado será associado automaticamente à viagem.' : error || 'Não desenhamos linhas de origem a destino sem uma rota válida retornada pelo serviço.'}</span></div>}
-        <div className="map-legend"><span><i className="legend-dot green" />Origem</span><span><i className="legend-dot red" />Destino</span><span><i className="legend-dot amber" />Pedágio previsto</span></div>
+        {routeValid ? <RoutingMap route={selectedRoute} trip={selectedTrip} vehicle={selectedVehicle} /> : <div className="map-empty-state"><MapPin size={28} /><strong>{loadingRoute ? 'Calculando a rota…' : selectedTrip ? 'Rota sem geometria disponível' : 'Selecione uma viagem para exibir o mapa'}</strong><span>{loadingRoute ? 'O resultado será associado automaticamente à viagem.' : error || 'Não desenhamos linhas de origem a destino sem uma rota válida retornada pelo serviço.'}</span></div>}
+        <div className="map-legend"><span><i className="legend-dot green" />Origem</span><span><i className="legend-dot red" />Destino</span></div>
       </Panel>
       <div className="territory-side">
         <Panel title="Veículos" description="Selecione um caminhão para consultar suas viagens">
@@ -111,5 +111,5 @@ export function Territory() {
         </Panel>
       </div>
     </div>
-  </>;
+  </div>;
 }

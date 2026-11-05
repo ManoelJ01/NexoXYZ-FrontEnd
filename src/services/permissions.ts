@@ -9,6 +9,7 @@ export const permissionSections: { id: PermissionSection; label: string }[] = [
   { id: 'maintenance', label: 'Manutenção' },
   { id: 'alerts', label: 'Alertas e ocorrências' },
   { id: 'territory', label: 'Visão territorial' },
+  { id: 'esg', label: 'ESG e Sustentabilidade' },
 ];
 
 const defaults: Record<Role, Partial<Record<PermissionSection, { view: boolean; write: boolean }>>> = {
@@ -31,9 +32,10 @@ const defaults: Record<Role, Partial<Record<PermissionSection, { view: boolean; 
 };
 
 export function permission(data: Data, role: Role, section: PermissionSection) {
+  if (section === 'esg') return data.settings.permissions?.[role]?.esg ?? { view: !role.startsWith('Manuten'), write: role === 'Administrador' };
   return data.settings.permissions?.[role]?.[section] ?? defaults[role][section] ?? { view: false, write: false };
 }
 
 export function defaultPermissions(role: Role) {
-  return Object.fromEntries(permissionSections.map(({ id }) => [id, defaults[role][id] ?? { view: false, write: false }])) as Record<PermissionSection, { view: boolean; write: boolean }>;
+  return Object.fromEntries(permissionSections.map(({ id }) => [id, id === 'esg' ? { view: !role.startsWith('Manuten'), write: role === 'Administrador' } : defaults[role][id] ?? { view: false, write: false }])) as Record<PermissionSection, { view: boolean; write: boolean }>;
 }

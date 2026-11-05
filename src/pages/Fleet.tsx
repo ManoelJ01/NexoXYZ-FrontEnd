@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Plus, Truck, Users } from 'lucide-react';
-import { useStore, uid } from '../services/store';
+import { Plus, Trash2, Truck, Users } from 'lucide-react';
+import { useStore, uid, removeDriver, removeVehicle } from '../services/store';
 import { api } from '../services/api';
 import {
   PageTitle,
@@ -28,6 +28,33 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
   const [edit, setEdit] = useState<Vehicle | Driver | 'new' | null>(null);
   const [detail, setDetail] = useState<Vehicle | Driver | null>(null);
   const [error, setError] = useState('');
+  function canDeleteDriver(driver: Driver) {
+    const tripIds = new Set(data.trips.filter((trip) => trip.driverId === driver.id).map((trip) => trip.id));
+    return writable && (!tripIds.size || canWrite('trips')) &&
+      (!data.history.some((alert) => !!alert.tripId && tripIds.has(alert.tripId)) || canWrite('alerts'));
+  }
+  function canDeleteVehicle(vehicle: Vehicle) {
+    const trips = data.trips.filter((trip) => trip.vehicleId === vehicle.id);
+    const tripIds = new Set(trips.map((trip) => trip.id));
+    return writable && (!trips.length || canWrite('trips')) &&
+      (!data.fuels.some((fuel) => fuel.vehicleId === vehicle.id) || canWrite('fuels')) &&
+      (!data.maintenances.some((order) => order.vehicleId === vehicle.id) || canWrite('maintenances')) &&
+      (!data.drivers.some((driver) => driver.vehicleId === vehicle.id) || canWrite('drivers')) &&
+      (!data.history.some((alert) => alert.vehicleId === vehicle.id || (!!alert.tripId && tripIds.has(alert.tripId))) || canWrite('alerts'));
+  }
+  async function deleteDriver(driver: Driver) {
+    const trips = data.trips.filter((trip) => trip.driverId === driver.id).length;
+    if (!window.confirm(`Excluir o motorista ${driver.name}? Os registros das ${trips} viagem(ns) associadas também serão removidos dos indicadores.`)) return;
+    try {
+      if (await update((state) => removeDriver(state, driver.id))) notify('Motorista e registros de viagens associados excluídos. Indicadores atualizados.');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível excluir o motorista.'); }
+  }
+  async function deleteVehicle(vehicle: Vehicle) {
+    if (!window.confirm(`Excluir o veículo ${vehicle.plate}? Viagens, abastecimentos, manutenções e alertas associados serão removidos dos indicadores. Motoristas serão mantidos sem vínculo.`)) return;
+    try {
+      if (await update((state) => removeVehicle(state, vehicle.id))) notify('Veículo e registros associados excluídos. Indicadores atualizados.');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível excluir o veículo.'); }
+  }
   const vehicleFields: Field[] = [
     { key: 'plate', label: 'Placa' },
     { key: 'model', label: 'Modelo' },
@@ -366,6 +393,7 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
                           >
                             Editar
                           </button>
+                          {writable && <button type="button" className="danger-button" title="Excluir motorista e viagens associadas" aria-label={`Excluir motorista ${d.name}`} disabled={!canDeleteDriver(d)} onClick={() => void deleteDriver(d)}><Trash2 size={15}/></button>}
                         </div>
                       </td>
                     </tr>
@@ -409,6 +437,7 @@ export function Fleet({ drivers = false }: { drivers?: boolean }) {
                         >
                           Editar
                         </button>
+                        {writable && <button type="button" className="danger-button" title="Excluir veículo e registros associados" aria-label={`Excluir veículo ${v.plate}`} disabled={!canDeleteVehicle(v)} onClick={() => void deleteVehicle(v)}><Trash2 size={15}/></button>}
                       </div>
                     </td>
                   </tr>

@@ -40,6 +40,7 @@ export interface Trip {
   origin: string;
   destination: string;
   vehicleId: string;
+  fuelType?: string;
   driverId: string;
   departure: string;
   expected: string;
@@ -79,7 +80,7 @@ export interface Settings {
   nearKm: number;
   permissions?: Partial<Record<Role, Partial<Record<PermissionSection, { view: boolean; write: boolean }>>>>;
 }
-export type PermissionSection = 'dashboard' | 'vehicles' | 'drivers' | 'trips' | 'finance' | 'maintenance' | 'alerts' | 'territory';
+export type PermissionSection = 'dashboard' | 'vehicles' | 'drivers' | 'trips' | 'finance' | 'maintenance' | 'alerts' | 'territory' | 'esg';
 export interface Data {
   version: 1;
   vehicles: Vehicle[];

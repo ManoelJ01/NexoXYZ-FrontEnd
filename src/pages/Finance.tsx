@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Plus, Fuel, Wallet, Gauge } from 'lucide-react';
-import { useStore, uid } from '../services/store';
+import { Plus, Fuel, Wallet, Gauge, Trash2 } from 'lucide-react';
+import { useStore, uid, removeFuel } from '../services/store';
 import { api } from '../services/api';
 import type { RoutePlan } from '../types';
 import {
@@ -125,6 +125,12 @@ export function Finance() {
     }));
     setEdit(null);
     notify('Abastecimento salvo. Custos e alertas atualizados.');
+  }
+  async function deleteFuel(record: FuelRecord) {
+    if (!window.confirm(`Excluir o abastecimento de ${number(record.liters, 2)} L, registrado em ${date(record.date)}? O custo e os indicadores associados serão recalculados.`)) return;
+    try {
+      if (await update((state) => removeFuel(state, record.id))) notify('Abastecimento excluído. Custos e indicadores atualizados.');
+    } catch (reason) { notify(reason instanceof Error ? reason.message : 'Não foi possível excluir o abastecimento.'); }
   }
   const rows = subset.fuels
     .filter(
@@ -354,9 +360,10 @@ export function Finance() {
                   <td>{number(f.km)} km</td>
                   <td>{f.fuel}</td>
                   <td>
-                    <button className="secondary" disabled={!writable} onClick={() => setEdit(f)}>
-                      Editar
-                    </button>
+                    <div className="table-actions">
+                      <button className="secondary" disabled={!writable} onClick={() => setEdit(f)}>Editar</button>
+                      {writable&&<button type="button" className="danger-button" title="Excluir abastecimento" aria-label={`Excluir abastecimento ${f.id}`} onClick={()=>void deleteFuel(f)}><Trash2 size={15}/></button>}
+                    </div>
                   </td>
                 </tr>
               ))}
