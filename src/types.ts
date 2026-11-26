@@ -167,6 +167,24 @@ export interface RoutePlan {
   tolls: RouteToll[];
 }
 
+export interface RouteTollLocation {
+  id: string;
+  name: string;
+  road: string | null;
+  km: string | null;
+  uf: string | null;
+  municipality: string | null;
+  sphere: 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'PRIVADA' | null;
+  concessionaire: string | null;
+  latitude: number;
+  longitude: number;
+  direction: string | null;
+  tariffCategory1: number | null;
+  source: string;
+  sourceUrl: string;
+  distanceFromOriginMeters: number;
+}
+
 export interface RouteSummary {
   routeCount: number;
   estimatedRouteCount: number;

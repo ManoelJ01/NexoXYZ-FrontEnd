@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import { divIcon } from 'leaflet';
 import { api } from '../services/api';
-import type { RoutePlan, Trip, Vehicle } from '../types';
+import type { RoutePlan, RouteTollLocation, Trip, Vehicle } from '../types';
 
 const BRAZIL_CENTER: [number, number] = [-14.2, -51.9];
 const BRAZIL_BOUNDS: [[number, number], [number, number]] = [[-34.5, -75.0], [6.0, -28.0]];
@@ -53,6 +54,41 @@ function MapSizeObserver() {
     return () => observer.disconnect();
   }, [map]);
   return null;
+}
+
+const tollIcon = divIcon({
+  className: 'toll-marker-icon',
+  html: '<span role="img" aria-label="Pedágio" title="Pedágio"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26h22M8 26V9h16v17M12 9V5h8v4M12 14h8M12 18h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 9 6 5M22 9l4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>',
+  iconSize: [34, 34], iconAnchor: [17, 31],
+});
+
+function TollMarkers({ routeId }: { routeId: string }) {
+  const [tolls, setTolls] = useState<RouteTollLocation[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  useEffect(() => {
+    let active = true;
+    setTolls([]); setStatus('loading');
+    void api<RouteTollLocation[]>(`/tolls/routes/${encodeURIComponent(routeId)}`)
+      .then((result) => { if (active) { setTolls(result); setStatus('ready'); } })
+      .catch(() => { if (active) setStatus('error'); });
+    return () => { active = false; };
+  }, [routeId]);
+  return <>
+    {tolls.map((toll) => <Marker key={toll.id} position={[toll.latitude, toll.longitude]} icon={tollIcon}>
+      <Popup>
+        <strong>{toll.name}</strong><br />
+        {toll.road && <>{toll.road}{toll.km ? ` · km ${toll.km}` : ''}<br /></>}
+        {toll.sphere && <>Esfera: {toll.sphere.toLowerCase()}<br /></>}
+        {toll.concessionaire && <>Concessionária: {toll.concessionaire}<br /></>}
+        {toll.direction && <>Sentido: {toll.direction}<br /></>}
+        {toll.tariffCategory1 != null && <>Tarifa categoria 1: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(toll.tariffCategory1)}<br /></>}
+        Fonte: <a href={toll.sourceUrl} target="_blank" rel="noreferrer">{toll.source}</a>
+      </Popup>
+    </Marker>)}
+    <div className="toll-map-status" role="status" aria-live="polite">
+      {status === 'loading' ? 'Consultando pedágios…' : status === 'error' ? 'Pedágios indisponíveis no momento.' : tolls.length === 0 ? 'Nenhum pedágio cadastrado para esta rota.' : ''}
+    </div>
+  </>;
 }
 
 function RouteFocus({ route }: { route: RoutePlan | null }) {
@@ -184,6 +220,7 @@ export function RoutingMap({ route = null, trip = null, vehicle = null, compact 
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' noWrap />
       <MapSizeObserver /><RouteFocus route={route} />
       {positions.length > 1 && route && <RouteInteractions route={route} trip={trip} vehicle={vehicle} positions={positions} />}
+      {route && <TollMarkers key={`${route.id}-${route.updatedAt}`} routeId={route.id} />}
       {route && <>
         <CircleMarker center={[route.originCoordinates.lat, route.originCoordinates.lng]} radius={8} pathOptions={{ color: '#fff', weight: 2, fillColor: '#198754', fillOpacity: 1 }}>
           <Popup><strong>Origem</strong><br />{route.origin}</Popup>
